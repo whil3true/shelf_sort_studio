@@ -175,9 +175,6 @@ test('menu, chapter locks, drag, tap, valid save, reload, undo, restart and vict
   page.on('response', response => { if (response.status() >= 400) errors.push(response.url()); });
   await page.goto('./');
   await expect(canvas(page, 'Main menu')).toBeVisible();
-  await click(page, 338, 687);
-  await expect(canvas(page, 'How to play')).toBeVisible();
-  await click(page, 240, 614);
 
   await openCampaign(page);
   await click(page, 240, campaignLayout.levelsY);
@@ -230,11 +227,6 @@ test('campaign opens the next level, resumes its moves and preserves them when a
   expect(await takeCanvasText(page)).toEqual(['Каждый товар на своём месте', 'Аркада', 'Кампания', 'Настройки', 'Как играть']);
   await expect(page).toHaveTitle('Порядок на полках');
   await expect(page.locator('main')).toHaveAttribute('aria-label', 'Порядок на полках');
-  await click(page, 338, 687);
-  await expect(canvas(page, 'Как играть')).toBeVisible();
-  expect((await takeCanvasText(page)).join(' ').replace(/\s+/g, ' ')).toContain('В аркаде для отмены хода');
-  await click(page, 240, 614);
-  await expect(canvas(page, 'Главное меню')).toBeVisible();
   await click(page, 240, 590);
   await expect(canvas(page, 'Кампания')).toBeVisible();
   expect(await takeCanvasText(page)).toContain('Играть');
@@ -1361,6 +1353,91 @@ test.describe('original audio playback', () => {
 });
 
 for (const locale of ['ru', 'en'] as const) {
+  test(`help modal fits the viewport and keeps its rules apart in ${locale}`, async ({ page }) => {
+    await mocked(page, locale);
+    await openWithStudioProbe(page, scene => { window.studioScene = scene; });
+    const main = canvas(page, word(locale, 'mainMenu'));
+    const help = canvas(page, word(locale, 'help'));
+    const ruleKeys = ['help1', 'help2', 'help3', 'help4'] as const;
+    const labels = {
+      title: word(locale, 'help'),
+      rules: ruleKeys.map(key => word(locale, key)),
+      close: word(locale, 'close'),
+    };
+
+    await expect(main).toBeVisible();
+    for (const viewport of [
+      { width: 393, height: 852 }, { width: 320, height: 740 },
+      { width: 393, height: 580 }, { width: 1366, height: 768 },
+    ]) {
+      await test.step(`${viewport.width}×${viewport.height}`, async () => {
+        await page.setViewportSize(viewport);
+        await expect.poll(() => page.evaluate(() => {
+          const { width, height } = window.studioScene.scale.displaySize;
+          return { width, height };
+        })).toEqual(viewport);
+        await click(page, columns(2, 16).center(1), 687);
+        await expect(help).toBeVisible();
+
+        const layout = await page.evaluate(({ title, rules, close }) => {
+          const scene = window.studioScene;
+          const [layer] = scene.children.list as Phaser.GameObjects.Container[];
+          const images = layer.list.filter(item => item.type === 'Image') as Phaser.GameObjects.Image[];
+          const texts = layer.list.filter(item => item.type === 'Text') as Phaser.GameObjects.Text[];
+          const label = (value: string) => texts.filter(text => text.text === value).at(-1)!;
+          const rect = (item: Phaser.GameObjects.Image | Phaser.GameObjects.Text, pad = 0) => {
+            const { left, right, top, bottom } = item.getBounds();
+            return { left: left + pad, right: right - pad, top: top + pad, bottom: bottom - pad,
+              x: item.x, y: item.y };
+          };
+          const camera = scene.cameras.main;
+          const start = camera.getWorldPoint(0, 0);
+          const end = camera.getWorldPoint(camera.width, camera.height);
+          return {
+            viewport: { left: start.x, top: start.y, right: end.x, bottom: end.y },
+            panel: rect(images.find(image => image.texture.key.startsWith('surface-panel-'))!, 8),
+            title: rect(label(title)),
+            rules: rules.map(value => rect(label(value))),
+            icons: ['pear', 'jam', 'tea', 'honey'].map(good => rect(images.find(image => image.texture.key === good)!)),
+            close: rect(label(close)),
+            button: rect(images.find(image => image.texture.key.startsWith('surface-honey-341x'))!, 8),
+          };
+        }, labels);
+        const { panel, title, rules, icons, close, button } = layout;
+        const rows = rules.map((rule, index) => ({
+          top: Math.min(rule.top, icons[index].top),
+          bottom: Math.max(rule.bottom, icons[index].bottom),
+        }));
+        const gaps = rows.slice(1).map((row, index) => row.top - rows[index].bottom);
+        for (const gap of gaps) {
+          expect(gap).toBeGreaterThanOrEqual(12);
+          expect(gap).toBeCloseTo(gaps[0]);
+        }
+        for (const [index, rule] of rules.entries()) {
+          expect(rule.left).toBe(rules[0].left);
+          expect(icons[index].y).toBe(rule.y);
+          expect(rule.left - icons[index].right).toBeGreaterThan(0);
+          expect(rule.left - icons[index].right).toBe(rules[0].left - icons[0].right);
+          expect(icons[index].left).toBeGreaterThan(panel.left);
+          expect(rule.right).toBeLessThan(panel.right);
+        }
+        expect(panel.y).toBe(studioHeight / 2);
+        expect(title.x).toBe(panel.x);
+        expect(button.x).toBe(panel.x);
+        expect(close.y).toBe(button.y);
+        expect(Math.abs((title.top - panel.top) - (panel.bottom - button.bottom))).toBeLessThanOrEqual(3);
+        expect(rows[0].top - title.bottom).toBeGreaterThanOrEqual(12);
+        expect(button.top - rows.at(-1)!.bottom).toBeGreaterThanOrEqual(12);
+        expect(panel.top).toBeGreaterThan(layout.viewport.top);
+        expect(panel.bottom).toBeLessThan(layout.viewport.bottom);
+        expect(panel.left).toBeGreaterThan(layout.viewport.left);
+        expect(panel.right).toBeLessThan(layout.viewport.right);
+        await click(page, button.x, button.y);
+        await expect(main).toBeVisible();
+      });
+    }
+  });
+
   test(`game layout keeps the header, text, shelves and controls apart in ${locale}`, async ({ page }) => {
     await mocked(page, locale);
     const cleared = LEVELS.map(level => level.id);

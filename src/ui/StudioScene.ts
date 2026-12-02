@@ -11,7 +11,7 @@ import { boardAnimationStages } from './BoardAnimation.ts';
 import { CHAPTERS, word, type TextKey } from './Locale';
 import {
   campaignLayout, centerX, columns, compositionWidth, gameBoardTop, gameControlsY, gameHeaderY,
-  gameSpacing, navigation, shelfCenter, shelfSize,
+  gameSpacing, navigation, shelfCenter, shelfSize, studioHeight,
 } from './StudioLayout';
 import { CONTROL_ICONS, StudioView, mutedInk, type Icon } from './StudioView';
 import { configureCamera } from './viewport';
@@ -789,14 +789,7 @@ export class StudioScene extends Phaser.Scene {
       return;
     }
     if (modal === 'help') {
-      view.surface('panel', 240, 402, 431, 560);
-      view.label(this.tr('help'), 240, 181, 36, { weight: 800 });
-      const examples = ['pear', 'jam', 'tea', 'honey'] as const;
-      for (const [index, name] of examples.entries()) {
-        view.image(name, 81, 261 + index * 85, 49, 49);
-        view.label(this.tr((`help${index + 1}`) as TextKey), 112, 259 + index * 85, 20, { align: 'left', wrap: 299 });
-      }
-      view.button(240, 614, 341, 61, this.tr('close'), () => this.overlay(null), { kind: 'honey' });
+      this.drawHelpOverlay();
       return;
     }
     view.surface('panel', 240, 400, 430, 284);
@@ -818,6 +811,40 @@ export class StudioScene extends Phaser.Scene {
           this.overlay(null);
         }
       }, { kind: rewarded ? 'honey' : 'clay', size: 18 });
+  }
+
+  private drawHelpOverlay() {
+    const view = this.view;
+    const padding = 34;
+    const titleGap = 18;
+    const rowGap = 16;
+    const buttonGap = 20;
+    const buttonHeight = 61;
+    const title = view.label(this.tr('help'), centerX, 0, 36, { weight: 800 });
+    const examples = [['pear', 'help1'], ['jam', 'help2'], ['tea', 'help3'], ['honey', 'help4']] as const;
+    const rows = examples.map(([good, rule]) => {
+      const icon = view.image(good, 81, 0, 49, 49);
+      const text = view.label(this.tr(rule), 112, 0, 20, { align: 'left', wrap: 299 });
+      return { icon, text, height: Math.max(icon.displayHeight, text.height) };
+    });
+    const rulesHeight = rows.reduce((height, row) => height + row.height, 0) + rowGap * (rows.length - 1);
+    const panelHeight = 2 * padding + title.height + titleGap + rulesHeight + buttonGap + buttonHeight;
+    // The camera fits the entire logical game area inside the viewport's safe region.
+    const centerY = studioHeight / 2;
+    const panel = view.surface('panel', centerX, centerY, 431, panelHeight);
+    view.moveBelow(panel, title);
+
+    const titleTop = centerY - panelHeight / 2 + padding;
+    title.setY(titleTop + title.height / 2);
+    let rowTop = titleTop + title.height + titleGap;
+    const buttonY = rowTop + rulesHeight + buttonGap + buttonHeight / 2;
+    for (const row of rows) {
+      const rowCenter = rowTop + row.height / 2;
+      row.icon.setY(rowCenter);
+      row.text.setY(rowCenter);
+      rowTop += row.height + rowGap;
+    }
+    view.button(centerX, buttonY, 341, buttonHeight, this.tr('close'), () => this.overlay(null), { kind: 'honey' });
   }
 
   private slider(channel: 'music' | 'effects', y: number) {
