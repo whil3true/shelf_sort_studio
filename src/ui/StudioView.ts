@@ -19,6 +19,7 @@ const surfaces = {
 } as const;
 type Surface = keyof typeof surfaces;
 const surfacePadding = 8;
+const controlIconWidths = { undo: 20, restart: 20, hint: 22 };
 
 function isControlIcon(icon: Icon): icon is ControlIcon {
   return icon === 'undo' || icon === 'restart' || icon === 'hint';
@@ -49,6 +50,10 @@ export class StudioView {
     this.layer.destroy();
     this.dimmer = null;
     this.layer = this.scene.add.container();
+  }
+
+  moveBelow(object: Phaser.GameObjects.GameObject, sibling: Phaser.GameObjects.GameObject) {
+    this.layer.moveBelow(object, sibling);
   }
 
   image(key: string, x: number, y: number, w: number, h: number) {
@@ -165,22 +170,17 @@ export class StudioView {
     const icon = options.icon;
     const controlIcon = icon !== undefined && isControlIcon(icon);
     const labelY = options.caption ? y - 16 : y;
-    const label = this.label(text, x + (text && icon && !options.caption ? (controlIcon ? 13 : 10) : 0), labelY,
+    const label = this.label(text, x + (text && icon && !options.caption && !controlIcon ? 10 : 0), labelY,
       options.size ?? 22, { color, weight: kind === 'honey' || options.caption ? 800 : 700,
         wrap: w - (text && icon ? 36 : 12) });
     if (options.caption) this.label(options.caption.toUpperCase(), x, y + 21, 14, {
       color: kind === 'completed' ? ink : mutedInk, weight: 700, tracking: 0.35, wrap: w - 24,
     });
     if (controlIcon) {
-      let iconX = x - w / 2 + 21;
-      if (icon === 'restart') {
-        // Center the visible arrow and the measured label with an even gap.
-        const visibleIconWidth = 20;
-        const gap = 10;
-        const textWidth = label.width - (label.padding.left ?? 0) - (label.padding.right ?? 0);
-        iconX = x - (textWidth + gap) / 2;
-        label.setX(x + (visibleIconWidth + gap) / 2);
-      }
+      const gap = 10;
+      const textWidth = label.width - (label.padding.left ?? 0) - (label.padding.right ?? 0);
+      const iconX = x - (textWidth + gap) / 2;
+      label.setX(x + (controlIconWidths[icon] + gap) / 2);
       this.image(`control-${icon}`, iconX, y, 27, 27).setAlpha(live ? 1 : 0.74);
     } else if (icon) {
       this.icon(icon, x - (text ? w / 2 - 22 : 0), options.caption ? y - 2 : labelY,
