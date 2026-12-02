@@ -6,3 +6,5 @@ playwright-report/
 public/assets/art/
 public/assets/font-licenses/*
 !public/assets/font-licenses/nunito-OFL.txt
+release-yandex/
+release-standalone/

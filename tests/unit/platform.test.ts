@@ -5,7 +5,7 @@ import { AUDIO_ASSETS, audioPath, type AudioEffect, type AudioEvent } from '../.
 import assets from '../../src/audio/AudioAssets.json' with { type: 'json' };
 import { Ads } from '../../src/platform/Ads.ts';
 import { Lifecycle, INTERSTITIAL_COOLDOWN } from '../../src/platform/Lifecycle.ts';
-import { standaloneHost, YandexPlatform, type AdCallbacks, type YandexSdk } from '../../src/platform/Platform.ts';
+import { createPlatform, standaloneHost, WebPlatform, YandexPlatform, type AdCallbacks, type YandexSdk } from '../../src/platform/Platform.ts';
 import { SAVE_KEY, Storage, selectLocale, type Volumes } from '../../src/platform/Storage.ts';
 import { LEVELS } from '../../src/game/Levels.ts';
 
@@ -477,4 +477,43 @@ test('a failed decode prepares a reusable media fallback that only plays a ready
   assert.equal(player.paused, true);
   audio.play('item_pickup');
   assert.equal(player.play.mock.callCount(), 3);
+});
+
+test('explicit standalone package bypasses SDK on an arbitrary host even with injected YaGames', async () => {
+  let sdkCalls = 0;
+  let scriptCalls = 0;
+  const win = {
+    location: { hostname: 'distribution.example' },
+    document: {
+      querySelector(selector: string) {
+        assert.equal(selector, 'meta[name="whiletrue-platform"][content="standalone"]');
+        return {};
+      },
+      createElement() { scriptCalls++; throw new Error('SDK script must not be requested'); },
+    },
+    YaGames: { async init() { sdkCalls++; throw new Error('SDK must not initialize'); } },
+  } as unknown as Window;
+  assert.ok(await createPlatform(win) instanceof WebPlatform);
+  assert.equal(sdkCalls, 0);
+  assert.equal(scriptCalls, 0);
+});
+
+test('unmarked production still initializes injected SDK; unmarked Pages keeps its fallback', async () => {
+  let sdkCalls = 0;
+  const win = {
+    location: { hostname: 'yandex.example' },
+    document: { querySelector: () => null },
+    setTimeout,
+    clearTimeout,
+    YaGames: { async init() { sdkCalls++; return { environment: { i18n: { lang: 'ru' } } }; } },
+  } as unknown as Window;
+  const platform = await createPlatform(win);
+  assert.ok(platform instanceof YandexPlatform);
+  assert.equal(platform.locale, 'ru');
+  assert.equal(sdkCalls, 1);
+  const pages = {
+    location: { hostname: 'whil3true.github.io' },
+    document: { querySelector: () => null },
+  } as unknown as Window;
+  assert.ok(await createPlatform(pages) instanceof WebPlatform);
 });
