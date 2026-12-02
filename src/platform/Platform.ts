@@ -108,6 +108,10 @@ function loadSdk(win: YandexWindow): Promise<boolean> {
 
 export async function createPlatform(win: YandexWindow = window): Promise<Platform> {
   try {
+    // Standalone distribution is explicitly selected by the packaged HTML.
+    // Never initialize or request Yandex SDK in that package, even on an
+    // unfamiliar hosting domain or when a platform injects a YaGames global.
+    if (win.document.querySelector('meta[name="whiletrue-platform"][content="standalone"]')) return new WebPlatform();
     if (!win.YaGames && (standaloneHost(win.location.hostname) || !await loadSdk(win))) return new WebPlatform();
     if (!win.YaGames) return new WebPlatform();
     let timer: number | undefined;

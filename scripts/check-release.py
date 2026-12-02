@@ -7,6 +7,7 @@ from struct import unpack
 from zipfile import ZIP_DEFLATED, ZipFile
 import json
 import re
+from shutil import rmtree
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / 'dist'
@@ -92,10 +93,41 @@ def verify(names, read, audio, refresh):
         require(sha256(read(name)).hexdigest() == expected, f'Wrong audio SHA-256: {name}')
 
 
+STANDALONE_MARKER = b'<meta name="whiletrue-platform" content="standalone" />'
+
+
+def prepare_distribution(archive, release, audio, refresh):
+    # Derive both clean artifact roots from the already validated ZIP. Upload
+    # their contents to Actions rather than wrapping a ZIP in another ZIP.
+    entry = archive.read('index.html')
+    require(b'whiletrue-platform' not in entry and entry.count(b'</head>') == 1,
+            'Expected an unmarked production index.html with one closing head')
+    standalone_entry = entry.replace(b'</head>', STANDALONE_MARKER + b'\n</head>', 1)
+    for folder, html in (('release-yandex', entry), ('release-standalone', standalone_entry)):
+        target = ROOT / folder
+        if target.exists():
+            rmtree(target)
+        target.mkdir()
+        for name in sorted(release):
+            destination = target / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(html if name == 'index.html' else archive.read(name))
+        actual = {p.relative_to(target).as_posix() for p in target.rglob('*') if p.is_file()}
+        require(actual == release, f'Unexpected distribution inventory: {folder}')
+        verify(actual, lambda name: (target / name).read_bytes(), audio, refresh)
+        for name in actual:
+            expected = html if name == 'index.html' else archive.read(name)
+            require((target / name).read_bytes() == expected, f'Distribution bytes differ: {folder}/{name}')
+        print(f'Validated {folder}: {len(actual)} files; root index.html')
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('--zip', action='store_true', help='Create and verify yandex-upload-ready.zip')
+    parser.add_argument('--distribution', action='store_true', help='Prepare validated Yandex and standalone artifact directories')
     args = parser.parse_args()
+    if args.distribution and not args.zip:
+        parser.error('--distribution requires --zip')
     audio = allowed_audio()
     refresh = {name for name in ART_REFRESH if (ROOT / 'public' / name).is_file()}
     files = {p.relative_to(DIST).as_posix(): p for p in DIST.rglob('*') if p.is_file()}
@@ -118,6 +150,8 @@ def main():
         require(archive.testzip() is None, 'CRC check failed')
         require(set(archive.namelist()) == release, 'ZIP contents differ from the validated build')
         verify(release, archive.read, audio, refresh)
+        if args.distribution:
+            prepare_distribution(archive, release, audio, refresh)
     print(f'Verified {path.name} ({path.stat().st_size:,} bytes, {len(release)} files)')
 
 
