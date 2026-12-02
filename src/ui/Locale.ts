@@ -2,10 +2,10 @@ import type { Locale } from '../platform/Storage.ts';
 
 const en = {
   titleTop: 'Shelf Sort', titleBottom: 'Studio', theme: 'Every item in its place',
-  play: 'Play', resume: 'Continue', settings: 'Settings', help: 'How to play', back: 'Back', close: 'Close',
+  play: 'Play', resume: 'Continue', settings: 'Settings', help: 'How to play', close: 'Close',
   campaign: 'Campaign', chapters: 'Level selection', chapter: 'Chapter', level: 'Level', completed: 'completed',
   chapter1: 'The Corner Shop', chapter2: 'Pantry Essentials', chapter3: 'The Stockroom',
-  locked: 'Locked', cleared: 'Complete', undo: 'Undo', restart: 'Restart', exit: 'Exit',
+  locked: 'Locked', cleared: 'Complete', undo: 'Undo', restart: 'Restart',
   hint: 'Hint', music: 'Music', effects: 'Sound effects', language: 'Language',
   intro: 'Move an item to any empty slot.',
   pair: 'Put three identical items on one shelf.',
@@ -36,10 +36,10 @@ type Key = keyof typeof en;
 
 const ru: Record<Key, string> = {
   titleTop: 'Порядок', titleBottom: 'на полках', theme: 'Каждый товар на своём месте',
-  play: 'Играть', resume: 'Продолжить', settings: 'Настройки', help: 'Как играть', back: 'Назад', close: 'Закрыть',
+  play: 'Играть', resume: 'Продолжить', settings: 'Настройки', help: 'Как играть', close: 'Закрыть',
   campaign: 'Кампания', chapters: 'Выбор уровня', chapter: 'Глава', level: 'Уровень', completed: 'пройдено',
   chapter1: 'Лавка на углу', chapter2: 'Запасы в кладовой', chapter3: 'Дальний склад',
-  locked: 'Закрыт', cleared: 'Пройден', undo: 'Отменить', restart: 'Заново', exit: 'Выход',
+  locked: 'Закрыт', cleared: 'Пройден', undo: 'Отменить', restart: 'Заново',
   hint: 'Подсказка', music: 'Музыка', effects: 'Звуки', language: 'Язык',
   intro: 'Перенесите товар в любую пустую ячейку.',
   pair: 'Соберите три одинаковых товара на полке.',

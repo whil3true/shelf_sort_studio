@@ -9,6 +9,10 @@ import type { Storage, Locale } from '../platform/Storage.ts';
 import { ART_REFRESH, artPaths, type ArtId } from './ArtAssets';
 import { boardAnimationStages } from './BoardAnimation.ts';
 import { CHAPTERS, word, type TextKey } from './Locale';
+import {
+  campaignLayout, centerX, columns, compositionWidth, gameBoardTop, gameControlsY, gameHeaderY,
+  gameSpacing, navigation, shelfCenter, shelfSize,
+} from './StudioLayout';
 import { CONTROL_ICONS, StudioView, mutedInk, type Icon } from './StudioView';
 import { configureCamera } from './viewport';
 
@@ -53,6 +57,7 @@ export class StudioScene extends Phaser.Scene {
   private modal: Modal | null = null;
   private chapter = 0;
   private level = 1;
+  private boardTop = 0;
   private session: Session | EndlessSession | null = null;
   private selected: Slot | null = null;
   private gesture: Gesture | null = null;
@@ -237,43 +242,48 @@ export class StudioScene extends Phaser.Scene {
     view.image(logo, 240, 134, refreshed ? 352 : 400, refreshed ? 144 : 142);
     view.label(this.tr('theme'), 240, 220, 18, { color: mutedInk, weight: 600 });
     view.image('shop', 240, 340, 341, 211);
-    view.button(240, 501, 382, 74, this.tr('arcade'), () => this.openEndless(), {
+    view.button(centerX, 501, compositionWidth, 74, this.tr('arcade'), () => this.openEndless(), {
       size: 26, caption: this.store.endlessRun ? this.tr('resume') : undefined,
     });
-    view.button(240, 590, 382, 74, this.tr('campaign'), () => this.go('campaign'), { kind: 'honey', size: 26 });
-    view.button(142, 687, 180, 59, this.tr('settings'), () => this.overlay('settings'), { icon: 'settings', size: 20 });
-    view.button(338, 687, 180, 59, this.tr('help'), () => this.overlay('help'), { icon: 'help', size: 20 });
+    view.button(centerX, 590, compositionWidth, 74, this.tr('campaign'), () => this.go('campaign'), { kind: 'honey', size: 26 });
+    const utilities = columns(2, 16);
+    view.button(utilities.center(0), 687, utilities.width, 59, this.tr('settings'), () => this.overlay('settings'), { icon: 'settings', size: 20 });
+    view.button(utilities.center(1), 687, utilities.width, 59, this.tr('help'), () => this.overlay('help'), { icon: 'help', size: 20 });
   }
 
   private drawCampaign() {
     const view = this.view;
     const active = this.store.currentLevel;
     const next = active ?? this.store.nextLevel;
-    view.surface('panel', 240, 400, 420, 416);
-    view.label(this.tr('campaign'), 240, 256, 36, { weight: 800 });
+    this.header(null, () => this.go('menu'));
+    view.surface('panel', centerX, 400, compositionWidth, campaignLayout.panelHeight);
+    view.label(this.tr('campaign'), centerX, campaignLayout.titleY, 36, { weight: 800 });
     if (next === null) {
-      view.label(this.tr('wonAllText'), 240, 337, 21, { color: mutedInk });
+      view.label(this.tr('wonAllText'), centerX, campaignLayout.primaryY, 21, { color: mutedInk });
     } else {
       const action = active === null ? this.tr('play') : `${this.tr('resume')} · ${this.tr('level')} ${active}`;
-      view.button(240, 337, 352, 64, action, () => this.open(next), { kind: 'honey', size: 24 });
+      view.button(centerX, campaignLayout.primaryY, 352, 64, action, () => this.open(next), { kind: 'honey', size: 24 });
     }
-    view.button(240, 420, 352, 64, this.tr('chapters'), () => {
+    view.button(centerX, campaignLayout.levelsY, 352, 64, this.tr('chapters'), () => {
       this.chapter = next === null ? CHAPTERS.length - 1 : levelById(next)!.chapter;
       this.go('levels');
     }, { kind: next === null ? 'honey' : 'paper', size: 24 });
-    view.button(240, 503, 352, 58, this.tr('back'), () => this.go('menu'), { icon: 'back' });
   }
 
-  private header(title: string, back: () => void, settings = false) {
-    this.view.button(47, 54, 61, 56, '', back, { icon: 'back', live: !this.animation });
-    this.view.label(title, 240, 52, 29, { weight: 800, wrap: 315 });
-    if (settings) this.view.button(433, 54, 61, 56, '', () => this.overlay('settings'), { icon: 'settings', live: !this.animation });
+  private header(title: string | null, back: () => void, settings = false, y = navigation.y) {
+    const { backX, settingsX, width, height, titleWidth } = navigation;
+    const live = !this.animation;
+    this.view.button(backX, y, width, height, '', back, { icon: 'back', live });
+    if (title) this.view.label(title, centerX, y - 2, 29, { weight: 800, wrap: titleWidth });
+    if (settings) {
+      this.view.button(settingsX, y, width, height, '', () => this.overlay('settings'), { icon: 'settings', live });
+    }
   }
 
   private drawLevels() {
     const view = this.view;
     this.header(this.tr('chapters'), () => this.go('campaign'));
-    view.surface('panel', 240, 410, 430, 616);
+    view.surface('panel', centerX, 410, compositionWidth, 616);
     for (let index = 0; index < CHAPTERS.length; index++) {
       view.button(101 + index * 139, 148, 132, 54, `${this.tr('chapter')} ${index + 1}`,
         () => { this.chapter = index; this.draw(); }, { kind: this.chapter === index ? 'honey' : 'paper', size: 18 });
@@ -327,20 +337,10 @@ export class StudioScene extends Phaser.Scene {
     const lifted = dragged ?? this.returning?.origin;
     const moving = dragged ?? this.selected;
     const endless = this.endless;
-    if (endless) {
-      this.header(this.tr('arcade'), () => this.go('menu'), true);
-      this.drawEndlessScores(endless, 115);
-      view.label(this.tr('endlessIntro'), 240, 170, 17, { wrap: 405 });
-    } else {
-      this.header(`${this.tr('level')} ${String(this.level).padStart(2, '0')}`, () => this.go('levels'), true);
-      view.label(this.tr(CHAPTERS[this.chapter]), 240, 93, 17, { color: mutedInk, weight: 600 });
-      const intro: TextKey = this.level === 1 ? 'intro' : this.level <= 3 ? 'pair' : this.level <= 6 ? 'hidden' : 'goal';
-      view.surface('notice', 240, 147, 427, 58);
-      view.label(this.tr(intro), 240, 147, 18, { wrap: 397 });
-    }
+    this.boardTop = gameBoardTop(board.length, this.drawGameHeader(board));
     for (const [index, shelf] of board.entries()) {
-      const { x, y } = this.shelfPosition(index, board.length);
-      view.image('shelf', x, y, 216, 136);
+      const { x, y } = shelfCenter(index, board.length, this.boardTop);
+      view.image('shelf', x, y, shelfSize.width, shelfSize.height);
       const event = this.motion?.events.get(index);
       const revealing = event?.type === 'reveal';
       const rear = shelf.stock[revealing ? 1 : 0];
@@ -403,16 +403,56 @@ export class StudioScene extends Phaser.Scene {
       if (good) this.ghost = view.image(good, x, y, size, size);
     }
 
-    const deadlocked = !endless && !board.some(shelf => shelf.front.includes(null)) && goodsLeft(board) > 0;
-    if (this.notice || deadlocked) view.label(this.tr(this.notice ?? 'noSpace'), 240, 674, 17, { wrap: 424, color: '#853f31' });
     const controls: [TextKey, Icon, () => void, boolean][] = [
       ['undo', 'undo', () => this.offerUndo(), this.session!.canUndo],
       ['restart', 'restart', () => this.overlay('restart'), true],
-      endless ? ['exit', 'back', () => this.go('menu'), true]
-        : ['hint', 'hint', () => this.overlay('hint'), this.host.rewardedAvailable],
     ];
-    controls.forEach(([text, icon, action, live], i) => view.button(91 + i * 149, 739, 139, 59,
-      this.tr(text), () => { if (!this.animation) action(); }, { icon, size: 17, live: live && !this.animation }));
+    if (!endless) controls.push(['hint', 'hint', () => this.overlay('hint'), this.host.rewardedAvailable]);
+    const toolbar = columns(controls.length, 12);
+    const y = gameControlsY(board.length, this.boardTop);
+    controls.forEach(([text, icon, action, live], index) =>
+      view.button(toolbar.center(index), y, toolbar.width, gameSpacing.controlsHeight, this.tr(text), action,
+        { icon, size: 17, live: live && !this.animation }));
+  }
+
+  private drawGameHeader(board: Board) {
+    const view = this.view;
+    const endless = this.endless;
+    const title = endless ? this.tr('arcade') : `${this.tr('level')} ${String(this.level).padStart(2, '0')}`;
+    const y = gameHeaderY(board.length);
+    this.header(title, () => this.go('menu'), true, y);
+
+    const { infoGap, instructionGap, chapterHeight, noticeHeight, noticePadding } = gameSpacing;
+    const infoTop = y + (navigation.height - 6) / 2 + infoGap;
+    let infoBottom: number;
+    if (endless) {
+      infoBottom = this.drawEndlessScores(endless, infoTop + 28, compositionWidth);
+    } else {
+      const chapter = view.label(this.tr(CHAPTERS[this.chapter]), centerX, infoTop, 17,
+        { color: mutedInk, weight: 600, wrap: compositionWidth - 24 });
+      const height = Math.max(chapterHeight, chapter.height);
+      chapter.setY(infoTop + height / 2);
+      infoBottom = infoTop + height;
+    }
+
+    const top = infoBottom + instructionGap;
+    const deadlocked = !endless && !board.some(shelf => shelf.front.includes(null)) && goodsLeft(board) > 0;
+    const notice = this.notice ?? (deadlocked ? 'noSpace' : null);
+    const intro = endless ? 'endlessIntro' : this.level === 1 ? 'intro' : this.level <= 3 ? 'pair'
+      : this.level <= 6 ? 'hidden' : 'goal';
+    const label = view.label(this.tr(notice ?? intro), centerX, top, endless ? 17 : 18,
+      { wrap: compositionWidth - 30, color: notice ? '#853f31' : undefined });
+    if (endless) {
+      label.setOrigin(0.5, 0);
+      return top + label.height;
+    }
+
+    const height = Math.max(noticeHeight, label.height + 2 * noticePadding);
+    const middle = top + height / 2;
+    const panel = view.surface('notice', centerX, middle, compositionWidth, height);
+    view.moveBelow(panel, label);
+    label.setY(middle);
+    return top + height;
   }
 
   private trackMotion(render: (progress: number) => void) {
@@ -421,15 +461,8 @@ export class StudioScene extends Phaser.Scene {
     render(motion.progress);
   }
 
-  private shelfPosition(index: number, count: number) {
-    const rows = Math.ceil(count / 2);
-    const row = Math.floor(index / 2);
-    return { x: count % 2 === 1 && index === count - 1 ? 240 : index % 2 ? 351 : 129,
-      y: 407 + (row - (rows - 1) / 2) * 147 };
-  }
-
   private slotPosition(slot: Slot, count: number) {
-    const { x, y } = this.shelfPosition(slot.shelf, count);
+    const { x, y } = shelfCenter(slot.shelf, count, this.boardTop);
     return { x: x + (slot.slot - 1) * 63, y: y + 6 };
   }
 
@@ -681,9 +714,15 @@ export class StudioScene extends Phaser.Scene {
   private drawEndlessScores(session: EndlessSession, y: number, width = 424) {
     const offset = width / 4;
     const text = { weight: 800, wrap: width / 2 - 18 } as const;
-    this.view.surface('notice', 240, y, width, 56);
-    this.view.label(`${this.tr('score')} · ${this.points(session.score)}`, 240 - offset, y, 20, text);
-    this.view.label(`${this.tr('best')} · ${this.points(this.store.endlessBest)}`, 240 + offset, y, 20, text);
+    const score = this.view.label(`${this.tr('score')} · ${this.points(session.score)}`, centerX - offset, y, 20, text);
+    const best = this.view.label(`${this.tr('best')} · ${this.points(this.store.endlessBest)}`, centerX + offset, y, 20, text);
+    const height = Math.max(56, Math.max(score.height, best.height) + 12);
+    const middle = y + (height - 56) / 2;
+    const panel = this.view.surface('notice', centerX, middle, width, height);
+    this.view.moveBelow(panel, score);
+    score.setY(middle);
+    best.setY(middle);
+    return middle + height / 2;
   }
 
   private drawDefeat() {
@@ -733,7 +772,7 @@ export class StudioScene extends Phaser.Scene {
     const view = this.view;
     view.backdrop(0.49);
     if (modal === 'settings') {
-      view.surface('panel', 240, 400, 430, 462);
+      view.surface('panel', centerX, 400, compositionWidth, 462);
       view.label(this.tr('settings'), 240, 219, 35, { weight: 800 });
       view.label(this.tr('language'), 69, 276, 18, { align: 'left', weight: 600 });
       for (const [index, locale] of (['ru', 'en'] as const).entries()) {

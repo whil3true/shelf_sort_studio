@@ -11,6 +11,11 @@ import { LEVELS } from '../../src/game/Levels.ts';
 import type { Move, Slot } from '../../src/game/Board.ts';
 import type { AdCallbacks } from '../../src/platform/Platform.ts';
 import { ART_REFRESH } from '../../src/ui/ArtAssets.ts';
+import { word } from '../../src/ui/Locale.ts';
+import {
+  campaignLayout, columns, compositionLeft, compositionRight, gameBoardTop, gameControlsY, gameHeaderY,
+  navigation, shelfCenter, studioHeight,
+} from '../../src/ui/StudioLayout.ts';
 import type { StudioHost } from '../../src/ui/StudioScene.ts';
 import audioAssets from '../../src/audio/AudioAssets.json' with { type: 'json' };
 
@@ -45,11 +50,16 @@ async function tap(page: Page, x: number, y: number) {
   await page.touchscreen.tap(at.x, at.y);
 }
 function slotPoint(slot: Slot, count: number) {
-  return {
-    x: (count % 2 && slot.shelf === count - 1 ? 240 : slot.shelf % 2 ? 351 : 129) + (slot.slot - 1) * 63,
-    y: 413 + (Math.floor(slot.shelf / 2) - (Math.ceil(count / 2) - 1) / 2) * 147,
-  };
+  const { x, y } = shelfCenter(slot.shelf, count, gameBoardTop(count));
+  return { x: x + (slot.slot - 1) * 63, y: y + 6 };
 }
+
+async function gameControl(page: Page, index: number, shelves = 3, input: 'click' | 'tap' = 'click') {
+  const arcade = await page.locator('canvas').getAttribute('aria-label');
+  const controls = columns(arcade === 'Arcade' || arcade === 'Аркада' ? 2 : 3, 12);
+  await (input === 'tap' ? tap : click)(page, controls.center(index), gameControlsY(shelves, gameBoardTop(shelves)));
+}
+
 async function inputMove(page: Page, move: Move, type: 'click' | 'tap' | 'drag', count = LEVELS[0].board.length) {
   const from = slotPoint(move.from, count);
   const to = slotPoint(move.to, count);
@@ -112,7 +122,7 @@ async function openCampaign(page: Page) {
 
 async function enter(page: Page) {
   await openCampaign(page);
-  await click(page, 240, 337);
+  await click(page, 240, campaignLayout.primaryY);
   await expect(canvas(page, 'Level')).toBeVisible();
 }
 
@@ -170,7 +180,7 @@ test('menu, chapter locks, drag, tap, valid save, reload, undo, restart and vict
   await click(page, 240, 614);
 
   await openCampaign(page);
-  await click(page, 240, 420);
+  await click(page, 240, campaignLayout.levelsY);
   await expect(canvas(page, 'Level selection')).toBeVisible();
   await click(page, 379, 148);
   await click(page, 142, 350);
@@ -189,12 +199,12 @@ test('menu, chapter locks, drag, tap, valid save, reload, undo, restart and vict
   await expect.poll(async () => (await readSave(page))?.active?.moves).toEqual([move]);
   await page.reload();
   await enter(page);
-  await click(page, 91, 739);
+  await gameControl(page, 0);
   expect((await readSave(page))?.active?.moves).toEqual([]);
   await inputMove(page, move, 'click');
   await expect.poll(async () => (await readSave(page))?.active?.moves).toEqual([move]);
   await page.waitForTimeout(440);
-  await click(page, 240, 739);
+  await gameControl(page, 1);
   await expect(canvas(page, 'Restart this level?')).toBeVisible();
   await click(page, 333, 474);
   expect((await readSave(page))?.active?.moves).toEqual([]);
@@ -228,7 +238,7 @@ test('campaign opens the next level, resumes its moves and preserves them when a
   await click(page, 240, 590);
   await expect(canvas(page, 'Кампания')).toBeVisible();
   expect(await takeCanvasText(page)).toContain('Играть');
-  await click(page, 240, 337);
+  await click(page, 240, campaignLayout.primaryY);
   await expect(canvas(page, 'Уровень')).toBeVisible();
   const { id, board, solution: [move] } = LEVELS[10];
   expect((await readSave(page))?.active).toEqual({ level: id, moves: [] });
@@ -236,21 +246,21 @@ test('campaign opens the next level, resumes its moves and preserves them when a
   await expect(canvas(page, 'Уровень')).toHaveAttribute('aria-busy', 'false');
   const active = { level: id, moves: [move] };
   expect((await readSave(page))?.active).toEqual(active);
-  await click(page, 47, 54);
-  await expect(canvas(page, 'Выбор уровня')).toBeVisible();
-  await click(page, 47, 54);
+  await click(page, navigation.backX, gameHeaderY(board.length));
+  await expect(canvas(page, 'Главное меню')).toBeVisible();
+  await click(page, 240, 590);
   await expect(canvas(page, 'Кампания')).toBeVisible();
   expect(await takeCanvasText(page)).toContain('Продолжить · Уровень 11');
-  await click(page, 240, 420);
+  await click(page, 240, campaignLayout.levelsY);
   await expect(canvas(page, 'Выбор уровня')).toBeVisible();
   await click(page, 338, 492);
   await expect(canvas(page, 'Сменить уровень?')).toBeVisible();
   await click(page, 146, 474);
   await expect(canvas(page, 'Выбор уровня')).toBeVisible();
   expect((await readSave(page))?.active).toEqual(active);
-  await click(page, 47, 54);
+  await click(page, navigation.backX, navigation.y);
   await expect(canvas(page, 'Кампания')).toBeVisible();
-  await click(page, 240, 503);
+  await click(page, navigation.backX, navigation.y);
   await expect(canvas(page, 'Главное меню')).toBeVisible();
   await click(page, 142, 687);
   await expect(canvas(page, 'Настройки')).toBeVisible();
@@ -263,11 +273,60 @@ test('campaign opens the next level, resumes its moves and preserves them when a
   await expect(page.locator('main')).toHaveAttribute('aria-label', 'Shelf Sort Studio');
   await openCampaign(page);
   expect(await takeCanvasText(page)).toContain('Continue · Level 11');
-  await click(page, 240, 337);
+  await click(page, 240, campaignLayout.primaryY);
   await expect(canvas(page, 'Level')).toBeVisible();
   expect((await readSave(page))?.active).toEqual(active);
-  await click(page, 91, 739);
+  await gameControl(page, 0, board.length);
   expect((await readSave(page))?.active).toEqual({ level: id, moves: [] });
+});
+
+test('campaign back routes preserve a replay of cleared level 13 while level 14 is unlocked', async ({ page }) => {
+  await mocked(page);
+  await observeCanvasText(page);
+  const cleared = Array.from({ length: 13 }, (_, index) => index + 1);
+  await page.addInitScript(({ key, cleared }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ version: 2, cleared }));
+  }, { key: saveKey, cleared });
+  await page.goto('./');
+  await openCampaign(page);
+  const menu = await takeCanvasText(page);
+  expect(menu).toContain('Play');
+  expect(menu).not.toContain('Back');
+  await click(page, 240, 503);
+  await expect(canvas(page, 'Campaign')).toBeVisible();
+  await click(page, 240, campaignLayout.levelsY);
+  await expect(canvas(page, 'Level selection')).toBeVisible();
+  await click(page, navigation.backX, navigation.y);
+  await expect(canvas(page, 'Campaign')).toBeVisible();
+  await click(page, navigation.backX, navigation.y);
+  await expect(canvas(page, 'Main menu')).toBeVisible();
+
+  await openCampaign(page);
+  await click(page, 240, campaignLayout.levelsY);
+  await expect(canvas(page, 'Level selection')).toBeVisible();
+  const level = LEVELS[12];
+  await click(page, 142, 356);
+  await expect(canvas(page, 'Level')).toBeVisible();
+  await inputMove(page, level.solution[0], 'drag', level.board.length);
+  await expect(canvas(page, 'Level')).toHaveAttribute('aria-busy', 'false');
+  const active = { level: 13, moves: [level.solution[0]] };
+  expect(await readSave(page)).toMatchObject({ cleared, active });
+
+  await mockValue(page, mock => { mock.shift = 91_000; });
+  await click(page, navigation.backX, gameHeaderY(level.board.length));
+  await expect(canvas(page, 'Main menu')).toBeVisible();
+  expect(await readSave(page)).toMatchObject({ cleared, active });
+  expect(await mockValue(page, mock => mock.calls)).toEqual(['init', 'ready', 'start', 'stop']);
+  expect(await mockValue(page, mock => [mock.interstitial.length, mock.rewarded.length])).toEqual([0, 0]);
+
+  await page.reload();
+  await openCampaign(page);
+  expect(await takeCanvasText(page)).toContain('Continue · Level 13');
+  await click(page, 240, campaignLayout.primaryY);
+  await expect(canvas(page, 'Level')).toBeVisible();
+  expect(await readSave(page)).toMatchObject({ cleared, active });
+  await gameControl(page, 0, level.board.length);
+  expect(await readSave(page)).toMatchObject({ cleared, active: { level: 13, moves: [] } });
 });
 
 test('a completed campaign offers level selection and can replay level 18', async ({ page }) => {
@@ -281,9 +340,9 @@ test('a completed campaign offers level selection and can replay level 18', asyn
   const text = await takeCanvasText(page);
   expect(text).toContain('You cleared all 18 levels.');
   expect(text).not.toContain('Play');
-  await click(page, 240, 337);
+  await click(page, 240, campaignLayout.primaryY);
   await expect(canvas(page, 'Campaign')).toBeVisible();
-  await click(page, 240, 420);
+  await click(page, 240, campaignLayout.levelsY);
   await expect(canvas(page, 'Level selection')).toBeVisible();
   await click(page, 338, 628);
   await expect(canvas(page, 'Level')).toBeVisible();
@@ -409,20 +468,20 @@ test('stock sits behind the front slots, advances on reveal and restores with Un
   const intoStockShelf: Move = { from: { shelf: 1, slot: 0 }, to: { shelf: 0, slot: 1 } };
   await inputMove(page, intoStockShelf, 'click', board.length);
   await expect.poll(async () => (await readSave(page))?.active?.moves).toEqual([intoStockShelf]);
-  await click(page, 91, 739);
+  await gameControl(page, 0, board.length);
   await expect.poll(async () => (await stockShelf()).equals(initial)).toBe(true);
 
   await inputMove(page, first, 'drag', board.length);
   await expect.poll(async () => (await rearCenter(0)).equals(stockInEmptySlot)).toBe(true);
   const partial = await stockShelf();
   expect(partial.equals(initial)).toBe(false);
-  await click(page, 91, 739);
+  await gameControl(page, 0, board.length);
   await expect.poll(async () => (await stockShelf()).equals(initial)).toBe(true);
 
   await inputMove(page, first, 'click', board.length);
   await expect.poll(async () => (await stockShelf()).equals(partial)).toBe(true);
 
-  const undoControl = () => page.screenshot({ clip: { x: 40, y: 721, width: 90, height: 37 }, scale: 'css' });
+  const undoControl = () => page.screenshot({ clip: { x: 40, y: gameControlsY(board.length, gameBoardTop(board.length)) - 18, width: 90, height: 37 }, scale: 'css' });
   const undoReady = await undoControl();
   const taps = (move: Move) => [move.from, move.to].map(slot => slotPoint(slot, board.length));
   // Dispatch both moves in one browser task so the second lands before the reveal can advance.
@@ -441,9 +500,9 @@ test('stock sits behind the front slots, advances on reveal and restores with Un
   await inputMove(page, next, 'click', board.length);
   await expect.poll(async () => (await readSave(page))?.active?.moves).toEqual([first, reveal, next]);
   await expect.poll(async () => (await stockShelf()).equals(revealed)).toBe(false);
-  await click(page, 91, 739);
+  await gameControl(page, 0, board.length);
   await expect.poll(async () => (await stockShelf()).equals(revealed)).toBe(true);
-  await click(page, 91, 739);
+  await gameControl(page, 0, board.length);
   await expect.poll(async () => (await stockShelf()).equals(partial)).toBe(true);
   await inputMove(page, reveal, 'click', board.length);
   await expect.poll(async () => (await stockShelf()).equals(revealed)).toBe(true);
@@ -492,7 +551,7 @@ test('SDK pauses and background state overlap, rewarded is voluntary, no-fill an
   await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
   expect(await mockValue(page, mock => mock.calls.at(-1))).toBe('start');
 
-  await click(page, 389, 739);
+  await gameControl(page, 2);
   await expect(canvas(page, 'See the next move?')).toBeVisible();
   await click(page, 333, 474);
   await expect.poll(() => mockValue(page, mock => mock.rewarded.length)).toBe(1);
@@ -502,7 +561,7 @@ test('SDK pauses and background state overlap, rewarded is voluntary, no-fill an
   });
   await expect(canvas(page, 'Level')).toBeVisible();
   expect((await readSave(page))?.active?.moves).toEqual([]);
-  await click(page, 389, 739);
+  await gameControl(page, 2);
   await click(page, 333, 474);
   await expect.poll(() => mockValue(page, mock => mock.rewarded.length)).toBe(2);
   await mockValue(page, mock => {
@@ -621,6 +680,7 @@ test('a plain move animates a partial rear row in its own slots at 480×800', as
 test('Arcade supplies stock, resumes and restores the exact turn with one SDK reward', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 800 });
   await mocked(page, 'ru');
+  await observeCanvasText(page);
   await seededEndless(page, supplySeed);
   await page.addInitScript(() => {
     if (!localStorage.getItem('shelf-sort-studio')) localStorage.setItem('shelf-sort-studio', JSON.stringify({
@@ -630,6 +690,9 @@ test('Arcade supplies stock, resumes and restores the exact turn with one SDK re
   await page.goto('./');
   await expect(canvas(page, 'Главное меню')).toBeVisible();
   await click(page, 240, 501);
+  await expect(canvas(page, 'Аркада')).toBeVisible();
+  expect(await takeCanvasText(page)).not.toContain('Выход');
+  await click(page, 389, 739);
   await expect(canvas(page, 'Аркада')).toBeVisible();
   const model = EndlessSession.start(supplySeed);
   for (const [index, move] of supplyPath.entries()) {
@@ -641,19 +704,22 @@ test('Arcade supplies stock, resumes and restores the exact turn with one SDK re
   expect(supplied.position.lastSupply).toBe(2);
   await expect(canvas(page, 'Аркада')).toHaveAttribute('aria-busy', 'false');
 
-  await click(page, 433, 54);
+  await click(page, navigation.settingsX, gameHeaderY(6));
   await expect(canvas(page, 'Настройки')).toBeVisible();
   await click(page, 334, 325);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await click(page, 240, 566);
   await expect(canvas(page, 'Arcade')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-  await click(page, 91, 739);
+  await gameControl(page, 0, 6);
   await expect(canvas(page, 'Arcade')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
 
-  await click(page, 47, 54);
+  await click(page, navigation.backX, navigation.y);
   await expect(canvas(page, 'Main menu')).toBeVisible();
+  expect(await mockValue(page, mock => mock.calls.at(-1))).toBe('stop');
+  expect(await mockValue(page, mock => [mock.interstitial.length, mock.rewarded.length])).toEqual([0, 0]);
+  expect((await readSave(page))?.endless).toEqual(supplied);
   await click(page, 240, 501);
   await expect(canvas(page, 'Arcade')).toBeVisible();
   expect((await readSave(page))?.endless).toEqual(supplied);
@@ -663,7 +729,7 @@ test('Arcade supplies stock, resumes and restores the exact turn with one SDK re
   await click(page, 240, 501);
   await expect(canvas(page, 'Arcade')).toBeVisible();
   expect((await readSave(page))?.endless).toEqual(supplied);
-  await click(page, 91, 739);
+  await gameControl(page, 0, 6);
   await expect(canvas(page, 'Undo the last move?')).toBeVisible();
   await click(page, 146, 474);
   await expect(canvas(page, 'Arcade')).toBeVisible();
@@ -671,7 +737,7 @@ test('Arcade supplies stock, resumes and restores the exact turn with one SDK re
   expect((await readSave(page))?.endless).toEqual(supplied);
 
   const request = async (count: number) => {
-    await click(page, 91, 739);
+    await gameControl(page, 0, 6);
     await expect(canvas(page, 'Undo the last move?')).toBeVisible();
     await click(page, 333, 474);
     await expect.poll(() => mockValue(page, mock => mock.rewarded.length)).toBe(count);
@@ -703,7 +769,6 @@ test('Arcade supplies stock, resumes and restores the exact turn with one SDK re
   expect((await readSave(page))?.endless).toEqual(supplied);
 
   await request(4);
-  await click(page, 389, 739);
   await mockValue(page, mock => {
     mock.events.game_api_pause();
     mock.rewarded[3].onOpen();
@@ -824,7 +889,7 @@ type AudioProbe = {
   screens: string[];
 };
 declare global {
-  interface Window { studioAudio: AudioProbe; canvasText: string[] }
+  interface Window { studioAudio: AudioProbe; canvasText: string[]; studioScene: Phaser.Scene }
 }
 
 async function observeNativeAudio(page: Page) {
@@ -899,38 +964,46 @@ async function observeNativeAudio(page: Page) {
   });
 }
 
-async function openWithStudioAudioProbe(page: Page) {
+async function openWithStudioProbe(page: Page, attach: (scene: Phaser.Scene) => void) {
   let releaseEntry!: () => void;
   const phaserReady = new Promise<void>(resolve => { releaseEntry = resolve; });
-  // Wrap the actual scene host before startup so shared OGG files can be attributed to their events.
+  // Attach tests to the production scene before the entry module starts it.
   await page.route('**/assets/index-*.js', async route => {
     await phaserReady;
     await route.continue();
   }, { times: 1 });
   try {
     await page.goto('./', { waitUntil: 'commit' });
-    await page.locator('link[rel="modulepreload"][href*="/phaser-"]').evaluate(async link => {
+    await page.locator('link[rel="modulepreload"][href*="/phaser-"]').evaluate(async (link, attachSource) => {
       const exports: Record<string, typeof Phaser> = await import((link as HTMLLinkElement).href);
       const phaser = Object.values(exports).find(value => value?.Scenes?.SceneManager);
       if (!phaser) throw new Error('Phaser scene manager was not found');
       const manager = phaser.Scenes.SceneManager.prototype;
       const start = manager.start;
+      const attach = new Function(`return (${attachSource})`)() as (scene: Phaser.Scene) => void;
       manager.start = function (key, data) {
         if (key === 'studio') {
-          const { host } = this.getScene(key) as unknown as { host: StudioHost };
-          const audio = host.audio;
-          host.audio = (...args) => {
-            window.studioAudio.events.push(args[0]);
-            audio(...args);
-          };
+          attach(this.getScene(key));
           manager.start = start;
         }
         return start.call(this, key, data);
       };
-    });
+    }, attach.toString());
   } finally {
     releaseEntry();
   }
+}
+
+function openWithStudioAudioProbe(page: Page) {
+  return openWithStudioProbe(page, scene => {
+    // Shared OGG files need to be attributed to the actual scene events.
+    const { host } = scene as unknown as { host: StudioHost };
+    const audio = host.audio;
+    host.audio = (...args) => {
+      window.studioAudio.events.push(args[0]);
+      audio(...args);
+    };
+  });
 }
 
 function musicState(page: Page) {
@@ -980,23 +1053,17 @@ test.describe('original audio playback', () => {
     expect((await musicState(page)).starts).toBe(0);
 
     await openCampaign(page);
-    await click(page, 240, 420);
+    await click(page, 240, campaignLayout.levelsY);
     await expect(canvas(page, 'Level selection')).toBeVisible();
     await expect.poll(async () => (await musicState(page)).time).toBeGreaterThan(0.1);
     const before = await musicState(page);
     expect(before).toMatchObject({ starts: 1, loop: true, paused: false, error: null });
     await click(page, 142, 350);
     await expect(canvas(page, 'Level')).toBeVisible();
-    await click(page, 47, 54);
-    await expect(canvas(page, 'Level selection')).toBeVisible();
-    await click(page, 47, 54);
-    await expect(canvas(page, 'Campaign')).toBeVisible();
-    await click(page, 240, 503);
+    await click(page, navigation.backX, gameHeaderY(3));
     await expect(canvas(page, 'Main menu')).toBeVisible();
     const after = await musicState(page);
-    expect(after.screens.slice(-7)).toEqual([
-      'Main menu', 'Campaign', 'Level selection', 'Level', 'Level selection', 'Campaign', 'Main menu',
-    ]);
+    expect(after.screens.slice(-5)).toEqual(['Main menu', 'Campaign', 'Level selection', 'Level', 'Main menu']);
     expect(after.starts).toBe(1);
     await expect.poll(async () => (await musicState(page)).time).toBeGreaterThan(before.time);
 
@@ -1004,7 +1071,7 @@ test.describe('original audio playback', () => {
     await page.evaluate(() => { window.studioAudio.music!.currentTime = 12; });
     await expect.poll(async () => (await musicState(page)).time).toBeGreaterThan(12.1);
     await enter(page);
-    await click(page, 433, 54);
+    await click(page, navigation.settingsX, gameHeaderY(3));
     await expect(canvas(page, 'Settings')).toBeVisible();
     await click(page, 146, 325);
     await expect(canvas(page, 'Настройки')).toBeVisible();
@@ -1013,7 +1080,7 @@ test.describe('original audio playback', () => {
     await click(page, 240, 566);
     await expect(canvas(page, 'Level')).toBeVisible();
     expect(await musicState(page)).toMatchObject({ starts: 1, attached: true, paused: false });
-    await click(page, 389, 739);
+    await gameControl(page, 2);
     await expect(canvas(page, 'See the next move?')).toBeVisible();
     await click(page, 333, 474);
     await expect.poll(() => mockValue(page, mock => mock.rewarded.length)).toBe(1);
@@ -1074,7 +1141,7 @@ test.describe('original audio playback', () => {
     await page.goto('./');
     await expect(canvas(page, 'Main menu')).toBeVisible();
     await openCampaign(page);
-    await click(page, 240, 420);
+    await click(page, 240, campaignLayout.levelsY);
     await expect(canvas(page, 'Level selection')).toBeVisible();
     await expect.poll(async () => (await musicState(page)).effectsRunning).toBe(true);
     releaseClickAsset();
@@ -1129,12 +1196,12 @@ test.describe('original audio playback', () => {
     expect((await audioEvents(page)).slice(beforeControlEvents)).toEqual([
       'item_pickup', 'item_place', 'item_pickup', 'item_place',
     ]);
-    await click(page, 91, 739);
+    await gameControl(page, 0);
     expect((await readSave(page))?.active?.moves).toEqual([move]);
-    await click(page, 91, 739);
+    await gameControl(page, 0);
     expect((await readSave(page))?.active?.moves).toEqual([]);
     await inputMove(page, move, 'click');
-    await click(page, 240, 739);
+    await gameControl(page, 1);
     await expect(canvas(page, 'Restart this level?')).toBeVisible();
     await click(page, 333, 474);
     await expect(canvas(page, 'Level')).toBeVisible();
@@ -1181,7 +1248,7 @@ test.describe('original audio playback', () => {
     await page.mouse.dblclick(campaign.x, campaign.y);
     await expect(canvas(page, 'Campaign')).toBeVisible();
     expect(await effectsPlayed(page)).toEqual([audioAssets.files.ui_click]);
-    await click(page, 240, 420);
+    await click(page, 240, campaignLayout.levelsY);
     await expect(canvas(page, 'Level selection')).toBeVisible();
     const laterChapter = await point(page, 240, 148);
     const firstChapter = await point(page, 101, 148);
@@ -1279,7 +1346,7 @@ test.describe('original audio playback', () => {
 
         // Undo is disabled until the complete reveal animation has settled.
         await expect.poll(async () => {
-          await click(page, 91, 739);
+          await gameControl(page, 0, level.board.length);
           return (await readSave(page))?.active?.moves;
         }).toEqual(history);
         expect((await effectsPlayed(page)).slice(start)).toEqual([...expected, files.ui_click]);
@@ -1292,6 +1359,106 @@ test.describe('original audio playback', () => {
     }
   });
 });
+
+for (const locale of ['ru', 'en'] as const) {
+  test(`game layout keeps the header, text, shelves and controls apart in ${locale}`, async ({ page }) => {
+    await mocked(page, locale);
+    const cleared = LEVELS.map(level => level.id);
+    await page.addInitScript(({ key, cleared }) => {
+      if (!localStorage.getItem(key)) {
+        localStorage.setItem(key, JSON.stringify({
+          version: 2, cleared, endlessRecord: Number.MAX_SAFE_INTEGER,
+        }));
+      }
+    }, { key: saveKey, cleared });
+    await openWithStudioProbe(page, scene => { window.studioScene = scene; });
+    const main = canvas(page, word(locale, 'mainMenu'));
+    const campaign = canvas(page, word(locale, 'campaign'));
+    const selection = canvas(page, word(locale, 'chapters'));
+    const game = canvas(page, word(locale, 'level'));
+    const arcade = canvas(page, word(locale, 'arcade'));
+
+    const check = async (count: number, mode: 'campaign' | 'arcade') => {
+      const layout = await page.evaluate(() => {
+        const [layer] = window.studioScene.children.list as Phaser.GameObjects.Container[];
+        const rect = (item: Phaser.GameObjects.Image | Phaser.GameObjects.Text, pad = 0) => {
+          const bounds = item.getBounds();
+          return { x: item.x, left: bounds.left + pad, right: bounds.right - pad,
+            top: bounds.top + pad, bottom: bounds.bottom - pad };
+        };
+        const textures = layer.list.filter(item => item.type === 'Image') as Phaser.GameObjects.Image[];
+        const surfaces = textures.filter(item => item.texture.key.startsWith('surface-')).map(item => rect(item, 8));
+        const [back, settings, ...panels] = surfaces;
+        const shelves = textures.filter(item => item.texture.key === 'shelf').map(item => rect(item));
+        const labels = (layer.list.filter(item => item.type === 'Text') as Phaser.GameObjects.Text[])
+          .filter(item => item.text).map(item => rect(item));
+        const firstShelfTop = Math.min(...shelves.map(shelf => shelf.top));
+        const lastShelfBottom = Math.max(...shelves.map(shelf => shelf.bottom));
+        return {
+          back, settings, shelves, firstShelfTop, lastShelfBottom,
+          toolbar: panels.filter(rect => rect.top > lastShelfBottom),
+          info: panels.filter(rect => rect.bottom < firstShelfTop),
+          headerLabels: labels.filter(rect => rect.bottom < firstShelfTop),
+        };
+      });
+      const { back, settings, shelves, toolbar, firstShelfTop, lastShelfBottom, headerLabels, info } = layout;
+      expect(shelves).toHaveLength(count);
+      expect(back.left).toBe(compositionLeft);
+      expect(settings.right).toBe(compositionRight);
+      expect(back.top).toBe(settings.top);
+      expect(headerLabels[0].x).toBe(240);
+      expect(headerLabels[0].left).toBeGreaterThan(back.right);
+      expect(headerLabels[0].right).toBeLessThan(settings.left);
+      expect(headerLabels[1].top).toBeGreaterThan(back.bottom);
+      for (const rect of [...headerLabels.slice(1), ...info]) {
+        expect(rect.bottom).toBeLessThanOrEqual(firstShelfTop - 16);
+      }
+      for (const rect of info) {
+        expect(rect.left).toBe(compositionLeft);
+        expect(rect.right).toBe(compositionRight);
+      }
+      expect(toolbar).toHaveLength(mode === 'arcade' ? 2 : 3);
+      expect(toolbar[0].left).toBe(compositionLeft);
+      expect(toolbar.at(-1)!.right).toBe(compositionRight);
+      for (const [index, rect] of toolbar.entries()) {
+        expect(rect.top - lastShelfBottom).toBe(21);
+        expect(rect.bottom).toBeLessThan(studioHeight);
+        expect(rect.right - rect.left).toBe(toolbar[0].right - toolbar[0].left);
+        if (index) expect(rect.left - toolbar[index - 1].right).toBe(12);
+      }
+    };
+
+    for (const [index, id] of [1, 3, 4, 7, 11, 18].entries()) {
+      // Cover each shelf count, instructional copy and chapter at changing viewport sizes.
+      const [width, height] = [[320, 569], [414, 896], [1280, 800]][index % 3];
+      await page.setViewportSize({ width, height });
+      await expect(main).toBeVisible();
+      await click(page, 240, 590);
+      await expect(campaign).toBeVisible();
+      await click(page, 240, campaignLayout.levelsY);
+      await expect(selection).toBeVisible();
+      const level = LEVELS[id - 1];
+      await click(page, 101 + level.chapter * 139, 148);
+      await expect(selection).toBeVisible();
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      const position = (id - 1) % 6;
+      await click(page, 142 + position % 2 * 196, 356 + Math.floor(position / 2) * 136);
+      if (index > 0) {
+        await expect(canvas(page, word(locale, 'replaceTitle'))).toBeVisible();
+        await click(page, 333, 474);
+      }
+      await expect(game).toBeVisible();
+      await check(level.board.length, 'campaign');
+      await click(page, navigation.backX, gameHeaderY(level.board.length));
+    }
+    await expect(main).toBeVisible();
+    await click(page, 240, 501);
+    await expect(arcade).toBeVisible();
+    await check(6, 'arcade');
+    await page.setViewportSize({ width: 393, height: 852 });
+    await check(6, 'arcade');
+  });
+}
 
 test.describe('high-density canvas', () => {
   test.use({ deviceScaleFactor: 2 });
@@ -1334,7 +1501,7 @@ test('settings dim both gutters and safe areas through a live landscape resize',
   };
 
   const initial = await cornerLight('Level');
-  await click(page, 433, 54);
+  await click(page, navigation.settingsX, gameHeaderY(3));
   await expect(canvas(page, 'Settings')).toBeVisible();
   const dimmed = await cornerLight('Settings');
   dimmed.forEach((value, index) => expect(initial[index] - value).toBeGreaterThan(60));
@@ -1387,7 +1554,7 @@ test.describe('touch emulation', () => {
     await click(page, 240, 501);
     await expect(screen).toBeVisible();
     expect((await readSave(page))?.endless).toEqual(supplied);
-    await click(page, 91, 739);
+    await gameControl(page, 0, 6);
     await expect(canvas(page, 'Undo the last move?')).toBeVisible();
     await click(page, 333, 474);
     await expect.poll(() => mockValue(page, mock => mock.rewarded.length)).toBe(1);
@@ -1419,18 +1586,18 @@ test.describe('touch emulation', () => {
     await expect.poll(async () => (await readSave(page))?.endless).toEqual(model.snapshot());
     await expect(canvas(page, 'Arcade')).toHaveAttribute('aria-busy', 'false');
 
-    await tap(page, 91, 739);
+    await gameControl(page, 0, 6, 'tap');
     await expect(canvas(page, 'Undo the last move?')).toBeVisible();
     await tap(page, 333, 474);
     await expect(canvas(page, 'Arcade')).toHaveAttribute('aria-description', 'Ad unavailable. Try again later.');
     expect((await readSave(page))?.endless).toEqual(model.snapshot());
 
-    await tap(page, 240, 739);
+    await gameControl(page, 1, 6, 'tap');
     await expect(canvas(page, 'Start a new run?')).toBeVisible();
     await tap(page, 146, 474);
     await expect(canvas(page, 'Arcade')).toBeVisible();
     expect((await readSave(page))?.endless).toEqual(model.snapshot());
-    await tap(page, 240, 739);
+    await gameControl(page, 1, 6, 'tap');
     await expect(canvas(page, 'Start a new run?')).toBeVisible();
     await tap(page, 333, 474);
     await expect(canvas(page, 'Arcade')).toBeVisible();
@@ -1448,14 +1615,14 @@ test.describe('touch emulation', () => {
       await expect.poll(async () => (await musicState(page)).time).toBeGreaterThan(0.1);
       expect((await musicState(page)).starts).toBe(1);
     }
-    await tap(page, 240, 337);
+    await tap(page, 240, campaignLayout.primaryY);
     await expect(canvas(page, 'Level')).toBeVisible();
     const move = LEVELS[0].solution[0];
     await inputMove(page, move, 'tap');
     await expect.poll(async () => (await readSave(page))?.active?.moves).toEqual([move]);
     if (browserName === 'chromium') {
       await page.waitForTimeout(440);
-      await tap(page, 91, 739);
+      await gameControl(page, 0, 3, 'tap');
       const from = slotPoint(move.from, 3), to = slotPoint(move.to, 3);
       const a = await point(page, from.x, from.y), b = await point(page, to.x, to.y);
       const cdp = await page.context().newCDPSession(page);

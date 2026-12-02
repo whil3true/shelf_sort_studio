@@ -1,7 +1,5 @@
 import Phaser from 'phaser';
-
-export const WIDTH = 480;
-export const HEIGHT = 800;
+import { studioWidth as WIDTH, studioHeight as HEIGHT } from './StudioLayout';
 
 export function mountGame(scene: Phaser.Scene): Phaser.Game {
   const density = Math.min(2, Math.max(1, Math.ceil(window.devicePixelRatio || 1)));
