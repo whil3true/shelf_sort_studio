@@ -1,7 +1,5 @@
-import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
+import { createCanvas } from '@napi-rs/canvas';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { word } from '../src/ui/Locale.ts';
 
 const dir = new URL('../public/assets/art/', import.meta.url);
 mkdirSync(dir, { recursive: true });
@@ -232,42 +230,6 @@ save('shelf', sheet(216, 136, () => {
   for (const x of [18, 198]) { oval(x, 119, 2, 2, '#744b3c73'); oval(x - 0.4, 118.5, 0.6, 0.6, '#efd0a9'); }
   noise(216, 136, 3000, '#67381912');
 }));
-
-const wordmarkWidth = 400;
-
-function wordmarkLettering(text, font, size, maxWidth, center, top, bottom) {
-  ctx.font = `800 ${size}px "${font}"`;
-  let bounds = ctx.measureText(text);
-  const width = bounds.actualBoundingBoxLeft + bounds.actualBoundingBoxRight;
-  if (width > maxWidth) {
-    ctx.font = `800 ${size * maxWidth / width}px "${font}"`;
-    bounds = ctx.measureText(text);
-  }
-  const { actualBoundingBoxLeft: left, actualBoundingBoxRight: right,
-    actualBoundingBoxAscent: ascent, actualBoundingBoxDescent: descent } = bounds;
-  const x = (wordmarkWidth + left - right) / 2;
-  const y = center + (ascent - descent) / 2;
-
-  ctx.fillStyle = grad(y - ascent, ascent + descent, top, bottom);
-  ctx.fillText(text, x, y);
-}
-
-for (const [locale, alphabet] of [['ru', 'cyrillic'], ['en', 'latin']]) {
-  const font = `Studio Wordmark ${alphabet}`;
-  const file = new URL(`../node_modules/@fontsource-variable/nunito/files/nunito-${alphabet}-wght-normal.woff2`, import.meta.url);
-  if (!GlobalFonts.registerFromPath(fileURLToPath(file), font)) throw new Error(`Could not load ${font}`);
-  save(`wordmark-${locale}`, sheet(wordmarkWidth, 142, () => {
-    const center = wordmarkWidth / 2;
-    wordmarkLettering(word(locale, 'titleTop'), font, 61, 298, 38, '#674331', '#4d2e25');
-    wordmarkLettering(word(locale, 'titleBottom'), font, locale === 'ru' ? 48 : 52, 272,
-      98, '#985a46', '#794332');
-    for (const side of [-1, 1]) {
-      line([[center + side * 12, 130], [center + side * 39, 132, center + side * 54, 130,
-        center + side * 58, 127]], '#bf9464', 1.5);
-    }
-    shine(center, 130, 4, '#b2824c');
-  }, 3));
-}
 
 const controlInk = () => grad(5, 20, '#875f49', '#604232');
 save('control-undo', sheet(32, 32, () => {

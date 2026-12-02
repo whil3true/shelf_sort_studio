@@ -163,7 +163,7 @@ export class StudioScene extends Phaser.Scene {
 
   private applyLocale() {
     document.documentElement.lang = this.locale;
-    document.title = `${this.tr('titleTop')} ${this.tr('titleBottom')}`;
+    document.title = this.tr('title');
     this.game.canvas.parentElement?.setAttribute('aria-label', document.title);
   }
 
@@ -238,8 +238,7 @@ export class StudioScene extends Phaser.Scene {
   private drawMenu() {
     const view = this.view;
     const logo = `wordmark-${this.locale}` as const;
-    const refreshed = this.refreshed(logo);
-    view.image(logo, 240, 134, refreshed ? 352 : 400, refreshed ? 144 : 142);
+    view.image(logo, 240, 134, 352, 144);
     view.label(this.tr('theme'), 240, 220, 18, { color: mutedInk, weight: 600 });
     view.image('shop', 240, 340, 341, 211);
     view.button(centerX, 501, compositionWidth, 74, this.tr('arcade'), () => this.openEndless(), {

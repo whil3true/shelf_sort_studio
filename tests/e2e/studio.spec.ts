@@ -225,8 +225,8 @@ test('campaign opens the next level, resumes its moves and preserves them when a
   await page.goto('./');
   await expect(canvas(page, 'Главное меню')).toBeVisible();
   expect(await takeCanvasText(page)).toEqual(['Каждый товар на своём месте', 'Аркада', 'Кампания', 'Настройки', 'Как играть']);
-  await expect(page).toHaveTitle('Порядок на полках');
-  await expect(page.locator('main')).toHaveAttribute('aria-label', 'Порядок на полках');
+  await expect(page).toHaveTitle('Три на полке');
+  await expect(page.locator('main')).toHaveAttribute('aria-label', 'Три на полке');
   await click(page, 240, 590);
   await expect(canvas(page, 'Кампания')).toBeVisible();
   expect(await takeCanvasText(page)).toContain('Играть');
@@ -261,8 +261,8 @@ test('campaign opens the next level, resumes its moves and preserves them when a
   await click(page, 240, 566);
   await expect(canvas(page, 'Main menu')).toBeVisible();
   expect(await takeCanvasText(page)).toEqual(expect.arrayContaining(['Every item in its place', 'Arcade', 'Campaign']));
-  await expect(page).toHaveTitle('Shelf Sort Studio');
-  await expect(page.locator('main')).toHaveAttribute('aria-label', 'Shelf Sort Studio');
+  await expect(page).toHaveTitle('Three on a Shelf');
+  await expect(page.locator('main')).toHaveAttribute('aria-label', 'Three on a Shelf');
   await openCampaign(page);
   expect(await takeCanvasText(page)).toContain('Continue · Level 11');
   await click(page, 240, campaignLayout.primaryY);
@@ -365,6 +365,36 @@ test('production loads one texture per art ID and both local font subsets before
   const ready = await page.evaluate(() => [...document.fonts]
     .filter(face => face.family.replaceAll('"', '') === 'Studio Nunito' && face.status === 'loaded').length);
   expect(ready).toBe(2);
+});
+
+test('menu logo and accessible game name stay in sync when switching RU → EN → RU', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 873 });
+  await mocked(page, 'ru');
+  await openWithStudioProbe(page, scene => { window.studioScene = scene; });
+
+  for (const [index, locale] of (['ru', 'en', 'ru'] as const).entries()) {
+    if (index > 0) {
+      const previous = locale === 'en' ? 'ru' : 'en';
+      await click(page, columns(2, 16).center(0), 687);
+      await expect(canvas(page, word(previous, 'settings'))).toBeVisible();
+      await click(page, locale === 'ru' ? 146 : 334, 325);
+      await expect(canvas(page, word(locale, 'settings'))).toBeVisible();
+      await click(page, 240, 566);
+    }
+
+    await expect(canvas(page, word(locale, 'mainMenu'))).toBeVisible();
+    const title = locale === 'ru' ? 'Три на полке' : 'Three on a Shelf';
+    await expect(page).toHaveTitle(title);
+    await expect(page.locator('main')).toHaveAttribute('aria-label', title);
+    await expect(page.locator('html')).toHaveAttribute('lang', locale);
+    const logos = await page.evaluate(() => {
+      const [layer] = window.studioScene.children.list as Phaser.GameObjects.Container[];
+      const images = layer.list.filter(item => item.type === 'Image') as Phaser.GameObjects.Image[];
+      return images.filter(image => image.texture.key.startsWith('wordmark-'))
+        .map(({ texture, x, y, displayWidth, displayHeight }) => ({ key: texture.key, x, y, displayWidth, displayHeight }));
+    });
+    expect(logos).toEqual([{ key: `wordmark-${locale}`, x: 240, y: 134, displayWidth: 352, displayHeight: 144 }]);
+  }
 });
 
 test('drag renders a single item and restores its source after cancel or invalid drop', async ({ page }) => {
