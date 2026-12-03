@@ -18,14 +18,14 @@ AUDIO_HASHES = ROOT / 'docs/audio.sha256.json'
 GOODS = 'jam tea honey cocoa pear apple lemon soda soap candle milk flour mint cookie'.split()
 ART = {**dict.fromkeys(GOODS, (192, 192)), 'wallpaper': (288, 288), 'shelf': (432, 272),
        'shop': (832, 514), 'victory': (424, 412),
-       'wordmark-ru': (1200, 426), 'wordmark-en': (1200, 426)}
+       'wordmark-ru': (704, 288), 'wordmark-en': (704, 288)}
 FONT_LICENSES = {'assets/font-licenses/nunito-OFL.txt'}
 FONT_FILE = re.compile(r'assets/nunito-(latin|cyrillic)-[a-zA-Z0-9_.-]+\.woff2')
 ART.update({f'control-{name}': (96, 96) for name in ('undo', 'restart', 'hint')})
+WORDMARKS = {f'assets/art-refresh/logo/wordmark-{locale}.webp' for locale in ('ru', 'en')}
 ART_REFRESH = {f'assets/art-refresh/items/{name}.webp' for name in GOODS} | {
-    'assets/art-refresh/shelves/shelf.webp', 'assets/art-refresh/logo/wordmark-ru.webp',
-    'assets/art-refresh/logo/wordmark-en.webp', 'assets/art-refresh/ui/shop.webp', 'assets/art-refresh/ui/victory.webp',
-}
+    'assets/art-refresh/shelves/shelf.webp', 'assets/art-refresh/ui/shop.webp', 'assets/art-refresh/ui/victory.webp',
+} | WORDMARKS
 
 
 class EntryPage(HTMLParser):
@@ -82,6 +82,8 @@ def verify(names, read, audio, refresh):
         data = read(location)
         require(len(data) >= 20 and data[:4] == b'RIFF' and data[8:12] == b'WEBP'
                 and unpack('<I', data[4:8])[0] == len(data) - 8, f'Invalid WebP: {location}')
+        if location in WORDMARKS:
+            require(data == (ROOT / 'public' / location).read_bytes(), f'Logo bytes differ from source: {location}')
     fonts = [name for name in names if FONT_FILE.fullmatch(name)]
     require(sorted(FONT_FILE.fullmatch(name)[1] for name in fonts) == ['cyrillic', 'latin'],
             'The release needs the Latin and Cyrillic Nunito font subsets')

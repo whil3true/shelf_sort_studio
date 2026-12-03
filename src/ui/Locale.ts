@@ -1,7 +1,7 @@
 import type { Locale } from '../platform/Storage.ts';
 
 const en = {
-  titleTop: 'Shelf Sort', titleBottom: 'Studio', theme: 'Every item in its place',
+  title: 'Three on a Shelf', theme: 'Every item in its place',
   play: 'Play', resume: 'Continue', settings: 'Settings', help: 'How to play', close: 'Close',
   campaign: 'Campaign', chapters: 'Level selection', chapter: 'Chapter', level: 'Level', completed: 'completed',
   chapter1: 'The Corner Shop', chapter2: 'Pantry Essentials', chapter3: 'The Stockroom',
@@ -35,7 +35,7 @@ const en = {
 type Key = keyof typeof en;
 
 const ru: Record<Key, string> = {
-  titleTop: 'Порядок', titleBottom: 'на полках', theme: 'Каждый товар на своём месте',
+  title: 'Три на полке', theme: 'Каждый товар на своём месте',
   play: 'Играть', resume: 'Продолжить', settings: 'Настройки', help: 'Как играть', close: 'Закрыть',
   campaign: 'Кампания', chapters: 'Выбор уровня', chapter: 'Глава', level: 'Уровень', completed: 'пройдено',
   chapter1: 'Лавка на углу', chapter2: 'Запасы в кладовой', chapter3: 'Дальний склад',
